@@ -1,284 +1,189 @@
-import smtplib
-from email.mime.multipart import MIMEMultipart
+"""
+TraceAI - Email Service with detected location + coordinates
+"""
+import smtplib, os
 from email.mime.text import MIMEText
-import os
+from email.mime.multipart import MIMEMultipart
+from dotenv import load_dotenv
+load_dotenv()
 
-# Read .env file manually — no dotenv needed
-def _read_env():
-    env_path = os.path.join(os.path.dirname(__file__), ".env")
-    if os.path.exists(env_path):
-        for line in open(env_path):
-            line = line.strip()
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
-_read_env()
+SENDER   = os.getenv("EMAIL_SENDER", "")
+PASSWORD = os.getenv("EMAIL_PASSWORD", "")
+POLICE   = os.getenv("POLICE_EMAIL", "")
 
-# ── Config ─────────────────────────────────────────
-GMAIL_USER     = os.getenv("EMAIL_SENDER", "")
-GMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD", "")
-POLICE_EMAIL   = os.getenv("POLICE_EMAIL", GMAIL_USER)  # .env mein POLICE_EMAIL add karo
+def _send(to, subject, html):
+    if not SENDER or not PASSWORD:
+        print("Email not configured in .env"); return
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"]    = f"TraceAI AI <{SENDER}>"
+    msg["To"]      = to
+    msg.attach(MIMEText(html, "html"))
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
+        s.login(SENDER, PASSWORD)
+        s.sendmail(SENDER, to, msg.as_string())
+    print(f"Email sent to {to}")
 
+def _wrap(content):
+    return f"""<!DOCTYPE html><html><body style="margin:0;padding:0;background:#0d0d12;font-family:Inter,Arial,sans-serif">
+<div style="max-width:580px;margin:0 auto;padding:32px 20px">
+{content}
+<div style="margin-top:32px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.08);text-align:center;color:#63636e;font-size:12px">
+  <p>TraceAI AI System — Missing Person Finder</p>
+  <p>Automated alert — do not reply</p>
+</div>
+</div></body></html>"""
 
-def _send(to_email: str, subject: str, html_body: str) -> bool:
-    """Base email sender."""
-    if not GMAIL_USER or not GMAIL_PASSWORD:
-        print("⚠️  Email not configured — skipping")
-        return False
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"]    = f"TraceAI System <{GMAIL_USER}>"
-        msg["To"]      = to_email
-        msg.attach(MIMEText(html_body, "html"))
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(GMAIL_USER, GMAIL_PASSWORD)
-            server.sendmail(GMAIL_USER, to_email, msg.as_string())
-        print(f"✅ Email sent to {to_email}")
-        return True
-    except Exception as e:
-        print(f"❌ Email failed: {e}")
-        return False
+def _maps(location, coords):
+    if coords: return f"https://maps.google.com/?q={coords}"
+    return f"https://maps.google.com/?q={location.replace(' ','+')}"
 
+def _conf_badge(c):
+    col = "#22c55e" if c>=80 else "#ffcf52" if c>=55 else "#ff4d4d"
+    bg  = "rgba(34,197,94,0.15)" if c>=80 else "rgba(255,207,82,0.15)" if c>=55 else "rgba(255,77,77,0.15)"
+    return f'<span style="background:{bg};color:{col};padding:4px 14px;border-radius:20px;font-weight:700;font-size:15px">{c}%</span>'
 
-def send_match_email(
-    to_email: str,
-    family_name: str,
-    missing_person_name: str,
-    match_confidence: float,
-    location: str,
-    scanner_contact: str = "TraceAI System"
-):
-    """Send email to family when a match is found."""
-    subject = f"🚨 URGENT: Possible Match Found for {missing_person_name}"
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px;">
-      <div style="max-width: 600px; margin: auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
-        <div style="background: linear-gradient(135deg, #0d1828, #162236); padding: 30px; text-align: center;">
-          <h1 style="color: #00d4ff; font-size: 28px; margin: 0; letter-spacing: 3px;">TraceAI</h1>
-          <p style="color: #5a7a90; margin: 6px 0 0; font-size: 13px;">Missing Person AI Finder</p>
-        </div>
-        <div style="background: #fff3cd; border-left: 5px solid #ff6b35; padding: 16px 24px;">
-          <h2 style="color: #ff6b35; margin: 0; font-size: 18px;">🚨 Possible Match Detected!</h2>
-          <p style="color: #856404; margin: 6px 0 0; font-size: 14px;">Our AI system has found a potential match for your missing person report.</p>
-        </div>
-        <div style="padding: 30px 24px;">
-          <p style="font-size: 16px; color: #333;">Dear <strong>{family_name}</strong>,</p>
-          <p style="color: #555; line-height: 1.6;">
-            Our AI face recognition system has found a <strong style="color: #28a745;">{match_confidence:.0f}% match</strong>
-            for <strong>{missing_person_name}</strong>.
-          </p>
-          <div style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 10px; padding: 20px; margin: 20px 0;">
-            <h3 style="color: #333; margin: 0 0 16px; font-size: 16px;">Match Details</h3>
-            <table style="width: 100%; font-size: 14px; color: #555;">
-              <tr><td style="padding: 6px 0; font-weight: bold; width: 40%;">Missing Person:</td><td>{missing_person_name}</td></tr>
-              <tr><td style="padding: 6px 0; font-weight: bold;">Match Confidence:</td><td style="color: #28a745; font-weight: bold;">{match_confidence:.0f}%</td></tr>
-              <tr><td style="padding: 6px 0; font-weight: bold;">Location:</td><td>📍 {location}</td></tr>
-              <tr><td style="padding: 6px 0; font-weight: bold;">Reported By:</td><td>{scanner_contact}</td></tr>
-            </table>
-          </div>
-          <div style="background: #fff3cd; border-radius: 8px; padding: 14px; font-size: 13px; color: #856404;">
-            ⚠️ <strong>Important:</strong> This is an AI-generated match. Please verify in person before taking action.
-          </div>
-        </div>
-        <div style="background: #f8f9fa; padding: 20px 24px; text-align: center; border-top: 1px solid #dee2e6;">
-          <p style="color: #999; font-size: 12px; margin: 0;">Automated message from TraceAI System.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
-    return _send(to_email, subject, html_body)
+def _location_block(location, coords):
+    maps = _maps(location, coords)
+    return f"""
+<div style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.25);border-radius:12px;padding:20px;margin:16px 0">
+  <p style="color:#22c55e;font-weight:700;font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px">📍 Detected Location</p>
+  <p style="color:#fff;font-weight:700;font-size:20px;margin:0 0 6px">{location}</p>
+  {"<p style='color:#a0a0ab;font-family:monospace;font-size:12px;margin:0 0 14px'>🌐 " + coords + "</p>" if coords else "<div style='margin-bottom:14px'></div>"}
+  <a href="{maps}" style="display:inline-block;background:#6c5dd3;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none;font-weight:700;font-size:13px">
+    📍 View on Google Maps
+  </a>
+</div>"""
+
+# ─────────────────────────────────────────────────────────────────────────────
+
+def send_match_email(to, name, confidence, location, coordinates=""):
+    html = _wrap(f"""
+<div style="background:linear-gradient(135deg,#6c5dd3,#4da3ff);border-radius:16px;padding:28px;text-align:center;margin-bottom:24px">
+  <div style="font-size:44px">🔍</div>
+  <h1 style="margin:8px 0 4px;color:#fff;font-size:24px;font-weight:900">Match Found!</h1>
+  <p style="margin:0;color:rgba(255,255,255,0.85);font-size:14px">TraceAI AI has detected a missing person</p>
+</div>
+<div style="background:#111118;border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:24px;margin-bottom:16px">
+  <p style="color:#a0a0ab;font-size:13px;margin:0 0 6px">Person Name</p>
+  <p style="color:#fff;font-weight:700;font-size:20px;margin:0 0 16px">{name}</p>
+  <p style="color:#a0a0ab;font-size:13px;margin:0 0 8px">AI Confidence Score</p>
+  {_conf_badge(confidence)}
+</div>
+{_location_block(location, coordinates)}
+<div style="background:rgba(255,77,77,0.08);border:1px solid rgba(255,77,77,0.2);border-radius:12px;padding:16px;text-align:center">
+  <p style="color:#ff4d4d;font-weight:700;margin:0">⚠️ Contact authorities immediately and proceed to the detected location</p>
+</div>""")
+    _send(to, f"🚨 Match Found: {name} detected at {location} — {confidence}%", html)
 
 
-def send_police_alert(
-    missing_person_name: str,
-    match_confidence: float,
-    location: str,
-    age: int,
-    gender: str,
-    contact_name: str,
-    contact_phone: str,
-    case_id: str,
-):
-    """Send urgent alert email to police."""
-    subject = f"🚔 URGENT POLICE ALERT — Missing Person Match: {missing_person_name}"
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px;">
-      <div style="max-width: 600px; margin: auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
-        <div style="background: linear-gradient(135deg, #8B0000, #cc0000); padding: 30px; text-align: center;">
-          <h1 style="color: white; font-size: 26px; margin: 0; letter-spacing: 2px;">🚔 POLICE ALERT</h1>
-          <p style="color: #ffcccc; margin: 6px 0 0; font-size: 13px;">TraceAI — Missing Person AI Finder</p>
-        </div>
-        <div style="background: #ffe0e0; border-left: 6px solid #cc0000; padding: 16px 24px;">
-          <h2 style="color: #cc0000; margin: 0; font-size: 18px;">URGENT: Possible Missing Person Located</h2>
-          <p style="color: #7a0000; margin: 6px 0 0; font-size: 14px;">AI system has detected a high-confidence match. Immediate action required.</p>
-        </div>
-        <div style="padding: 30px 24px;">
-          <div style="background: #f8f9fa; border: 2px solid #cc0000; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #cc0000; margin: 0 0 16px;">CASE DETAILS</h3>
-            <table style="width: 100%; font-size: 14px; color: #333; border-collapse: collapse;">
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold; width: 45%;">Case ID:</td><td style="padding: 8px 0;">{case_id[:8].upper()}</td></tr>
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold;">Missing Person:</td><td style="padding: 8px 0; font-size: 16px; font-weight: bold; color: #cc0000;">{missing_person_name}</td></tr>
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold;">Age / Gender:</td><td style="padding: 8px 0;">{age} / {gender}</td></tr>
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold;">Last Known Location:</td><td style="padding: 8px 0;">📍 {location}</td></tr>
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold;">AI Match Confidence:</td><td style="padding: 8px 0; color: #28a745; font-weight: bold; font-size: 18px;">{match_confidence:.0f}%</td></tr>
-              <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; font-weight: bold;">Family Contact:</td><td style="padding: 8px 0;">{contact_name}</td></tr>
-              <tr><td style="padding: 8px 0; font-weight: bold;">Contact Phone:</td><td style="padding: 8px 0; font-size: 16px; font-weight: bold;">📞 {contact_phone}</td></tr>
-            </table>
-          </div>
-          <div style="background: #fff3cd; border-radius: 8px; padding: 14px; font-size: 13px; color: #856404;">
-            ⚠️ This is an AI-generated alert from TraceAI system. Confidence above 70% requires immediate verification. Please contact the family and investigate the reported location.
-          </div>
-        </div>
-        <div style="background: #f8f9fa; padding: 20px 24px; text-align: center; border-top: 1px solid #dee2e6;">
-          <p style="color: #999; font-size: 12px; margin: 0;">TraceAI Automated Alert System | Do not reply</p>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
-    return _send(POLICE_EMAIL, subject, html_body)
+def send_report_confirmation(to, person_name, contact_name):
+    html = _wrap(f"""
+<div style="background:linear-gradient(135deg,#6c5dd3,#22c55e);border-radius:16px;padding:28px;text-align:center;margin-bottom:24px">
+  <div style="font-size:44px">✅</div>
+  <h1 style="margin:8px 0 4px;color:#fff;font-size:22px;font-weight:900">Report Registered!</h1>
+</div>
+<div style="background:#111118;border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:24px">
+  <p style="color:#a0a0ab;font-size:14px;margin:0 0 12px">Dear <b style="color:#fff">{contact_name}</b>,</p>
+  <p style="color:#a0a0ab;font-size:14px;margin:0 0 20px">
+    Report for <b style="color:#6c5dd3">{person_name}</b> has been registered in TraceAI database.
+  </p>
+  <div style="background:rgba(108,93,211,0.1);border-radius:10px;padding:16px">
+    <p style="color:#6c5dd3;font-weight:700;font-size:13px;margin:0 0 10px">What happens next?</p>
+    <ul style="color:#a0a0ab;font-size:13px;margin:0;padding-left:20px;line-height:2.2">
+      <li>AI scans CCTV feeds automatically every 5 seconds</li>
+      <li>You receive an email alert on any face match</li>
+      <li>Police is notified automatically with GPS location</li>
+    </ul>
+  </div>
+</div>""")
+    _send(to, f"✅ Report Registered — {person_name} | TraceAI", html)
 
 
-def send_family_notification(
-    to_email: str,
-    family_name: str,
-    missing_person_name: str,
-    match_confidence: float,
-    location: str,
-    scan_time: str,
-):
-    """Send detailed notification to family with match info."""
-    subject = f"📲 TraceAI Alert — Match Found for {missing_person_name}"
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px;">
-      <div style="max-width: 600px; margin: auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
-        <div style="background: linear-gradient(135deg, #0d1828, #162236); padding: 30px; text-align: center;">
-          <h1 style="color: #00d4ff; font-size: 28px; margin: 0; letter-spacing: 3px;">TraceAI</h1>
-          <p style="color: #5a7a90; margin: 6px 0 0; font-size: 13px;">Missing Person AI Finder</p>
-        </div>
-        <div style="background: #d4edda; border-left: 5px solid #28a745; padding: 16px 24px;">
-          <h2 style="color: #155724; margin: 0; font-size: 18px;">📲 Family Notification — Match Found</h2>
-          <p style="color: #155724; margin: 6px 0 0; font-size: 14px;">Please review the match details below and take immediate action.</p>
-        </div>
-        <div style="padding: 30px 24px;">
-          <p style="font-size: 16px; color: #333;">Dear <strong>{family_name}</strong>,</p>
-          <p style="color: #555; line-height: 1.6;">
-            We have found a <strong style="color: #28a745; font-size: 18px;">{match_confidence:.0f}% match</strong>
-            for <strong>{missing_person_name}</strong> in our AI database scan.
-          </p>
-          <div style="background: #f8f9fa; border-radius: 10px; padding: 20px; margin: 20px 0; border: 1px solid #dee2e6;">
-            <table style="width: 100%; font-size: 14px; color: #555;">
-              <tr><td style="padding: 8px 0; font-weight: bold; width: 45%;">Person Name:</td><td style="padding: 8px 0;">{missing_person_name}</td></tr>
-              <tr><td style="padding: 8px 0; font-weight: bold;">Match Confidence:</td><td style="padding: 8px 0; color: #28a745; font-weight: bold;">{match_confidence:.0f}%</td></tr>
-              <tr><td style="padding: 8px 0; font-weight: bold;">Location:</td><td style="padding: 8px 0;">📍 {location}</td></tr>
-              <tr><td style="padding: 8px 0; font-weight: bold;">Scan Time:</td><td style="padding: 8px 0;">{scan_time}</td></tr>
-            </table>
-          </div>
-          <p style="color: #555;">Please <strong>contact police immediately</strong> and share this information. Login to TraceAI to see full match details.</p>
-          <div style="background: #fff3cd; border-radius: 8px; padding: 14px; font-size: 13px; color: #856404; margin-top: 16px;">
-            ⚠️ AI match — please verify in person before taking action.
-          </div>
-        </div>
-        <div style="background: #f8f9fa; padding: 20px; text-align: center; border-top: 1px solid #dee2e6;">
-          <p style="color: #999; font-size: 12px; margin: 0;">Automated message from TraceAI System.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
-    return _send(to_email, subject, html_body)
+def send_police_alert(name, confidence, location, scan_id, coordinates=""):
+    if not POLICE:
+        print("POLICE_EMAIL not set in .env"); return
+    maps = _maps(location, coordinates)
+    html = _wrap(f"""
+<div style="background:linear-gradient(135deg,#ff4d4d,#ff7135);border-radius:16px;padding:28px;text-align:center;margin-bottom:24px">
+  <div style="font-size:44px">🚔</div>
+  <h1 style="margin:8px 0 4px;color:#fff;font-size:26px;font-weight:900;letter-spacing:2px">POLICE ALERT</h1>
+  <p style="margin:0;color:rgba(255,255,255,0.9);font-size:14px">TraceAI AI — Immediate Action Required</p>
+</div>
+<div style="background:#111118;border:1px solid rgba(255,77,77,0.3);border-radius:14px;padding:24px;margin-bottom:16px">
+  <table style="width:100%;border-collapse:collapse">
+    <tr style="border-bottom:1px solid rgba(255,255,255,0.05)">
+      <td style="padding:12px 0;color:#a0a0ab;font-size:13px;width:150px">Person Name</td>
+      <td style="padding:12px 0;color:#fff;font-weight:700;font-size:17px">{name}</td>
+    </tr>
+    <tr style="border-bottom:1px solid rgba(255,255,255,0.05)">
+      <td style="padding:12px 0;color:#a0a0ab;font-size:13px">AI Confidence</td>
+      <td style="padding:12px 0">{_conf_badge(confidence)}</td>
+    </tr>
+    <tr style="border-bottom:1px solid rgba(255,255,255,0.05)">
+      <td style="padding:12px 0;color:#a0a0ab;font-size:13px">Detected Location</td>
+      <td style="padding:12px 0;color:#22c55e;font-weight:700;font-size:16px">{location}</td>
+    </tr>
+    {"<tr style='border-bottom:1px solid rgba(255,255,255,0.05)'><td style='padding:12px 0;color:#a0a0ab;font-size:13px'>GPS Coordinates</td><td style='padding:12px 0;color:#a0a0ab;font-family:monospace;font-size:13px'>" + coordinates + "</td></tr>" if coordinates else ""}
+    <tr>
+      <td style="padding:12px 0;color:#a0a0ab;font-size:13px">Scan ID</td>
+      <td style="padding:12px 0;color:#63636e;font-family:monospace;font-size:12px">{scan_id}</td>
+    </tr>
+  </table>
+</div>
+<div style="text-align:center;margin-bottom:16px">
+  <a href="{maps}" style="display:inline-block;background:#6c5dd3;color:#fff;padding:14px 36px;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px;letter-spacing:1px">
+    📍 View Location on Google Maps
+  </a>
+</div>
+<div style="background:rgba(255,77,77,0.08);border:1px solid rgba(255,77,77,0.2);border-radius:12px;padding:16px;text-align:center">
+  <p style="color:#ff4d4d;font-weight:700;font-size:14px;margin:0">⚠️ Dispatch officers to the detected location immediately</p>
+</div>""")
+    _send(POLICE, f"🚔 POLICE ALERT: {name} at {location} — {confidence}% Match", html)
 
 
-def send_location_alert(
-    to_email: str,
-    family_name: str,
-    missing_person_name: str,
-    location: str,
-    match_confidence: float,
-    latitude: float = None,
-    longitude: float = None,
-):
-    """Send location alert with map link."""
-    maps_link = ""
-    if latitude and longitude:
-        maps_link = f"https://www.google.com/maps?q={latitude},{longitude}"
-    elif location:
-        maps_link = f"https://www.google.com/maps/search/{location.replace(' ', '+')}"
-
-    subject = f"📍 Location Alert — {missing_person_name} possibly spotted"
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px;">
-      <div style="max-width: 600px; margin: auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
-        <div style="background: linear-gradient(135deg, #0d1828, #162236); padding: 30px; text-align: center;">
-          <h1 style="color: #00d4ff; font-size: 28px; margin: 0; letter-spacing: 3px;">TraceAI</h1>
-          <p style="color: #5a7a90; margin: 6px 0 0; font-size: 13px;">Missing Person AI Finder</p>
-        </div>
-        <div style="background: #cce5ff; border-left: 5px solid #004085; padding: 16px 24px;">
-          <h2 style="color: #004085; margin: 0; font-size: 18px;">📍 Location Alert Activated</h2>
-          <p style="color: #004085; margin: 6px 0 0; font-size: 14px;">A possible sighting has been recorded at the location below.</p>
-        </div>
-        <div style="padding: 30px 24px;">
-          <p style="font-size: 16px; color: #333;">Dear <strong>{family_name}</strong>,</p>
-          <p style="color: #555; line-height: 1.6;">
-            <strong>{missing_person_name}</strong> has been possibly spotted with
-            <strong style="color: #28a745;">{match_confidence:.0f}% confidence</strong> at the following location:
-          </p>
-          <div style="background: #e8f4fd; border: 2px solid #004085; border-radius: 10px; padding: 20px; margin: 20px 0; text-align: center;">
-            <div style="font-size: 40px; margin-bottom: 10px;">📍</div>
-            <div style="font-size: 20px; font-weight: bold; color: #004085;">{location}</div>
-            <div style="font-size: 13px; color: #666; margin-top: 8px;">AI Match Confidence: {match_confidence:.0f}%</div>
-            {f'<a href="{maps_link}" style="display: inline-block; margin-top: 14px; background: #004085; color: white; padding: 10px 24px; border-radius: 6px; text-decoration: none; font-weight: bold;">View on Google Maps</a>' if maps_link else ''}
-          </div>
-          <div style="background: #fff3cd; border-radius: 8px; padding: 14px; font-size: 13px; color: #856404;">
-            ⚠️ Please verify this location in person. Contact police if confidence is above 70%.
-          </div>
-        </div>
-        <div style="background: #f8f9fa; padding: 20px; text-align: center; border-top: 1px solid #dee2e6;">
-          <p style="color: #999; font-size: 12px; margin: 0;">Automated location alert from TraceAI System.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
-    return _send(to_email, subject, html_body)
+def send_family_notification(to, contact, name, confidence, location, coordinates=""):
+    maps = _maps(location, coordinates)
+    html = _wrap(f"""
+<div style="background:linear-gradient(135deg,#6c5dd3,#22c55e);border-radius:16px;padding:28px;text-align:center;margin-bottom:24px">
+  <div style="font-size:44px">💚</div>
+  <h1 style="margin:8px 0 4px;color:#fff;font-size:22px;font-weight:900">Great News!</h1>
+  <p style="margin:0;color:rgba(255,255,255,0.9)">Your family member has been spotted</p>
+</div>
+<div style="background:#111118;border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:24px;margin-bottom:16px">
+  <p style="color:#a0a0ab;font-size:14px;margin:0 0 12px">Dear <b style="color:#fff">{contact or 'Family'}</b>,</p>
+  <p style="color:#a0a0ab;font-size:14px;margin:0 0 4px">TraceAI AI has spotted:</p>
+  <p style="color:#6c5dd3;font-weight:700;font-size:22px;margin:0 0 8px">{name}</p>
+  <p style="color:#a0a0ab;font-size:13px;margin:0">Confidence: {_conf_badge(confidence)}</p>
+</div>
+{_location_block(location, coordinates)}
+<div style="background:rgba(255,207,82,0.08);border:1px solid rgba(255,207,82,0.2);border-radius:12px;padding:16px">
+  <p style="color:#ffcf52;font-weight:700;font-size:14px;margin:0 0 10px">⚠️ Immediate Steps</p>
+  <ul style="color:#a0a0ab;font-size:13px;margin:0;padding-left:20px;line-height:2.2">
+    <li>Contact police: <b style="color:#fff">112</b></li>
+    <li>Go to the detected location immediately</li>
+    <li>Carry identity documents</li>
+  </ul>
+</div>""")
+    _send(to, f"💚 {name} Has Been Spotted at {location}! — TraceAI", html)
 
 
-def send_report_confirmation(to_email: str, family_name: str, person_name: str, case_id: str):
-    """Send confirmation email when a missing person is reported."""
-    subject = f"✅ Missing Person Report Submitted — {person_name}"
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px;">
-      <div style="max-width: 600px; margin: auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
-        <div style="background: linear-gradient(135deg, #0d1828, #162236); padding: 30px; text-align: center;">
-          <h1 style="color: #00d4ff; font-size: 28px; margin: 0; letter-spacing: 3px;">TraceAI</h1>
-          <p style="color: #5a7a90; margin: 6px 0 0; font-size: 13px;">Missing Person AI Finder</p>
-        </div>
-        <div style="padding: 30px 24px;">
-          <p style="font-size: 16px; color: #333;">Dear <strong>{family_name}</strong>,</p>
-          <p style="color: #555; line-height: 1.6;">
-            Your missing person report for <strong>{person_name}</strong> has been successfully submitted.
-          </p>
-          <div style="background: #d4edda; border: 1px solid #c3e6cb; border-radius: 10px; padding: 20px; margin: 20px 0;">
-            <h3 style="color: #155724; margin: 0 0 12px;">✅ Report Confirmed</h3>
-            <p style="color: #155724; margin: 0; font-size: 14px;">
-              <strong>Case ID:</strong> {case_id[:8].upper()}<br>
-              <strong>Person:</strong> {person_name}<br>
-              <strong>Status:</strong> Active — AI scanning enabled
-            </p>
-          </div>
-        </div>
-        <div style="background: #f8f9fa; padding: 20px; text-align: center; border-top: 1px solid #dee2e6;">
-          <p style="color: #999; font-size: 12px; margin: 0;">Automated message from TraceAI System.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
-    return _send(to_email, subject, html_body)
+def send_location_alert(to, name, location, coords=""):
+    maps = _maps(location, coords)
+    html = _wrap(f"""
+<div style="background:linear-gradient(135deg,#ffcf52,#ff7135);border-radius:16px;padding:28px;text-align:center;margin-bottom:24px">
+  <div style="font-size:44px">📍</div>
+  <h1 style="margin:8px 0 4px;color:#fff;font-size:22px;font-weight:900">Location Alert</h1>
+  <p style="margin:0;color:rgba(255,255,255,0.9)">Live GPS location detected</p>
+</div>
+<div style="background:#111118;border:1px solid rgba(255,207,82,0.2);border-radius:14px;padding:24px;margin-bottom:16px">
+  <p style="color:#a0a0ab;font-size:13px;margin:0 0 4px">Person</p>
+  <p style="color:#fff;font-weight:700;font-size:18px;margin:0 0 20px">{name}</p>
+  <p style="color:#a0a0ab;font-size:13px;margin:0 0 4px">Currently Detected At</p>
+  <p style="color:#22c55e;font-weight:700;font-size:20px;margin:0 0 6px">{location}</p>
+  {"<p style='color:#a0a0ab;font-family:monospace;font-size:12px;margin:0 0 16px'>🌐 " + coords + "</p>" if coords else "<div style='margin-bottom:16px'></div>"}
+  <a href="{maps}" style="display:inline-block;background:#6c5dd3;color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px">
+    📍 Open in Google Maps
+  </a>
+</div>""")
+    _send(to, f"📍 Location Alert: {name} at {location} — TraceAI", html)

@@ -1,386 +1,490 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { getAllPersons } from '../utils/api'
 
-// ── Hardcoded coordinates for Indian cities (no Geocoding API needed) ──
 const CITY_COORDS = {
-  'jaipur': { lat: 26.9124, lng: 75.7873 },
-  'rajasthan': { lat: 27.0238, lng: 74.2179 },
-  'jaipur, rajasthan': { lat: 26.9124, lng: 75.7873 },
-  'ajmer': { lat: 26.4499, lng: 74.6399 },
-  'ajmer, rajasthan': { lat: 26.4499, lng: 74.6399 },
-  'jodhpur': { lat: 26.2389, lng: 73.0243 },
-  'jodhpur, rajasthan': { lat: 26.2389, lng: 73.0243 },
-  'udaipur': { lat: 24.5854, lng: 73.7125 },
-  'kota': { lat: 25.2138, lng: 75.8648 },
-  'bikaner': { lat: 28.0229, lng: 73.3119 },
-  'alwar': { lat: 27.5530, lng: 76.6346 },
-  'bharatpur': { lat: 27.2152, lng: 77.5030 },
-  'sikar': { lat: 27.6094, lng: 75.1398 },
-
-  'bangalore': { lat: 12.9716, lng: 77.5946 },
-  'bengaluru': { lat: 12.9716, lng: 77.5946 },
-  'bangalore, karnataka': { lat: 12.9716, lng: 77.5946 },
-  'bengaluru, karnataka': { lat: 12.9716, lng: 77.5946 },
-  'mysore': { lat: 12.2958, lng: 76.6394 },
-  'hubli': { lat: 15.3647, lng: 75.1240 },
-  'mangalore': { lat: 12.9141, lng: 74.8560 },
-
-  'mumbai': { lat: 19.0760, lng: 72.8777 },
-  'mumbai, maharashtra': { lat: 19.0760, lng: 72.8777 },
-  'pune': { lat: 18.5204, lng: 73.8567 },
-  'pune, maharashtra': { lat: 18.5204, lng: 73.8567 },
-  'nagpur': { lat: 21.1458, lng: 79.0882 },
-  'nashik': { lat: 19.9975, lng: 73.7898 },
-  'aurangabad': { lat: 19.8762, lng: 75.3433 },
-
-  'delhi': { lat: 28.6139, lng: 77.2090 },
-  'new delhi': { lat: 28.6139, lng: 77.2090 },
-  'new delhi, delhi': { lat: 28.6139, lng: 77.2090 },
-
-  'hyderabad': { lat: 17.3850, lng: 78.4867 },
-  'hyderabad, telangana': { lat: 17.3850, lng: 78.4867 },
-  'warangal': { lat: 17.9784, lng: 79.5941 },
-
-  'chennai': { lat: 13.0827, lng: 80.2707 },
-  'chennai, tamil nadu': { lat: 13.0827, lng: 80.2707 },
-  'coimbatore': { lat: 11.0168, lng: 76.9558 },
-  'madurai': { lat: 9.9252, lng: 78.1198 },
-
-  'kolkata': { lat: 22.5726, lng: 88.3639 },
-  'kolkata, west bengal': { lat: 22.5726, lng: 88.3639 },
-
-  'ahmedabad': { lat: 23.0225, lng: 72.5714 },
-  'ahmedabad, gujarat': { lat: 23.0225, lng: 72.5714 },
-  'surat': { lat: 21.1702, lng: 72.8311 },
-  'vadodara': { lat: 22.3072, lng: 73.1812 },
-
-  'lucknow': { lat: 26.8467, lng: 80.9462 },
-  'lucknow, uttar pradesh': { lat: 26.8467, lng: 80.9462 },
-  'kanpur': { lat: 26.4499, lng: 80.3319 },
-  'agra': { lat: 27.1767, lng: 78.0081 },
-  'varanasi': { lat: 25.3176, lng: 82.9739 },
-  'allahabad': { lat: 25.4358, lng: 81.8463 },
-  'prayagraj': { lat: 25.4358, lng: 81.8463 },
-  'meerut': { lat: 28.9845, lng: 77.7064 },
-  'ghaziabad': { lat: 28.6692, lng: 77.4538 },
-  'noida': { lat: 28.5355, lng: 77.3910 },
-
-  'patna': { lat: 25.5941, lng: 85.1376 },
-  'patna, bihar': { lat: 25.5941, lng: 85.1376 },
-  'gaya': { lat: 24.7914, lng: 85.0002 },
-
-  'bhopal': { lat: 23.2599, lng: 77.4126 },
-  'bhopal, madhya pradesh': { lat: 23.2599, lng: 77.4126 },
-  'indore': { lat: 22.7196, lng: 75.8577 },
-  'indore, madhya pradesh': { lat: 22.7196, lng: 75.8577 },
-  'jabalpur': { lat: 23.1815, lng: 79.9864 },
-  'gwalior': { lat: 26.2183, lng: 78.1828 },
-
-  'chandigarh': { lat: 30.7333, lng: 76.7794 },
-  'amritsar': { lat: 31.6340, lng: 74.8723 },
-  'ludhiana': { lat: 30.9010, lng: 75.8573 },
-  'jalandhar': { lat: 31.3260, lng: 75.5762 },
-
-  'dehradun': { lat: 30.3165, lng: 78.0322 },
-  'haridwar': { lat: 29.9457, lng: 78.1642 },
-
-  'ranchi': { lat: 23.3441, lng: 85.3096 },
-  'ranchi, jharkhand': { lat: 23.3441, lng: 85.3096 },
-  'jamshedpur': { lat: 22.8046, lng: 86.2029 },
-
-  'bhubaneswar': { lat: 20.2961, lng: 85.8245 },
-  'cuttack': { lat: 20.4625, lng: 85.8830 },
-
-  'guwahati': { lat: 26.1445, lng: 91.7362 },
-
-  'thiruvananthapuram': { lat: 8.5241, lng: 76.9366 },
-  'kochi': { lat: 9.9312, lng: 76.2673 },
-  'kozhikode': { lat: 11.2588, lng: 75.7804 },
-
-  'visakhapatnam': { lat: 17.6868, lng: 83.2185 },
-  'vijayawada': { lat: 16.5062, lng: 80.6480 },
-
-  'shimla': { lat: 31.1048, lng: 77.1734 },
-
-  'jammu': { lat: 32.7266, lng: 74.8570 },
-  'srinagar': { lat: 34.0837, lng: 74.7973 },
+  'jaipur':           { lat:26.9124, lng:75.7873 },
+  'jaipur, rajasthan':{ lat:26.9124, lng:75.7873 },
+  'ajmer':            { lat:26.4499, lng:74.6399 },
+  'ajmer, rajasthan': { lat:26.4499, lng:74.6399 },
+  'ajmer,rajasthan':  { lat:26.4499, lng:74.6399 },
+  'jodhpur':          { lat:26.2389, lng:73.0243 },
+  'udaipur':          { lat:24.5854, lng:73.7125 },
+  'kota':             { lat:25.2138, lng:75.8648 },
+  'bikaner':          { lat:28.0229, lng:73.3119 },
+  'kukas':            { lat:27.0298, lng:75.8937 },
+  'kukas, rajasthan': { lat:27.0298, lng:75.8937 },
+  'delhi':            { lat:28.6139, lng:77.2090 },
+  'new delhi':        { lat:28.6139, lng:77.2090 },
+  'mumbai':           { lat:19.0760, lng:72.8777 },
+  'mumbai, maharashtra':{ lat:19.0760, lng:72.8777 },
+  'pune':             { lat:18.5204, lng:73.8567 },
+  'nagpur':           { lat:21.1458, lng:79.0882 },
+  'bangalore':        { lat:12.9716, lng:77.5946 },
+  'bengaluru':        { lat:12.9716, lng:77.5946 },
+  'bangalore, karnataka': { lat:12.9716, lng:77.5946 },
+  'hyderabad':        { lat:17.3850, lng:78.4867 },
+  'chennai':          { lat:13.0827, lng:80.2707 },
+  'chennai, tamil nadu': { lat:13.0827, lng:80.2707 },
+  'kolkata':          { lat:22.5726, lng:88.3639 },
+  'ahmedabad':        { lat:23.0225, lng:72.5714 },
+  'surat':            { lat:21.1702, lng:72.8311 },
+  'lucknow':          { lat:26.8467, lng:80.9462 },
+  'kanpur':           { lat:26.4499, lng:80.3319 },
+  'agra':             { lat:27.1767, lng:78.0081 },
+  'varanasi':         { lat:25.3176, lng:82.9739 },
+  'patna':            { lat:25.5941, lng:85.1376 },
+  'bhopal':           { lat:23.2599, lng:77.4126 },
+  'indore':           { lat:22.7196, lng:75.8577 },
+  'chandigarh':       { lat:30.7333, lng:76.7794 },
+  'amritsar':         { lat:31.6340, lng:74.8723 },
+  'dehradun':         { lat:30.3165, lng:78.0322 },
+  'ranchi':           { lat:23.3441, lng:85.3096 },
+  'bhubaneswar':      { lat:20.2961, lng:85.8245 },
+  'guwahati':         { lat:26.1445, lng:91.7362 },
+  'kochi':            { lat:9.9312,  lng:76.2673 },
+  'thiruvananthapuram':{ lat:8.5241, lng:76.9366 },
+  'visakhapatnam':    { lat:17.6868, lng:83.2185 },
+  'vijayawada':       { lat:16.5062, lng:80.6480 },
+  'srinagar':         { lat:34.0837, lng:74.7973 },
+  'jammu':            { lat:32.7266, lng:74.8570 },
+  'shimla':           { lat:31.1048, lng:77.1734 },
+  'noida':            { lat:28.5355, lng:77.3910 },
+  'ghaziabad':        { lat:28.6692, lng:77.4538 },
 }
 
 function getCoords(location) {
   if (!location) return null
-  const key = location.toLowerCase().trim()
+  const key = location.toLowerCase().trim().replace(/\s+/g,' ')
   if (CITY_COORDS[key]) return CITY_COORDS[key]
-  // Try partial match
   for (const [city, coords] of Object.entries(CITY_COORDS)) {
     if (key.includes(city) || city.includes(key)) return coords
   }
   return null
 }
 
+function jitter(c, i) {
+  const off=0.018, ang=(i*137.5)*(Math.PI/180)
+  return { lat: c.lat+Math.cos(ang)*off*i, lng: c.lng+Math.sin(ang)*off*i }
+}
+
+const API_URL  = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY || ''
+
 export default function MapView() {
-  const mapRef     = useRef(null)
-  const mapObjRef  = useRef(null)
-  const markersRef = useRef({})
-  const [persons, setPersons]     = useState([])
-  const [selected, setSelected]   = useState(null)
-  const [filter, setFilter]       = useState('all')
-  const [mapReady, setMapReady]   = useState(false)
-  const [error, setError]         = useState(null)
-  const [search, setSearch]       = useState('')
+  const mapRef      = useRef(null)
+  const mapObj      = useRef(null)
+  const markers     = useRef({})
+  const infoWin     = useRef(null)
+  const routeLines  = useRef([])   // store all drawn route lines
 
-  const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const [persons, setPersons]       = useState([])
+  const [selected, setSelected]     = useState(null)
+  const [filter, setFilter]         = useState('all')
+  const [search, setSearch]         = useState('')
+  const [ready, setReady]           = useState(false)
+  const [error, setError]           = useState(null)
+  const [activeRoute, setActiveRoute] = useState(null) // { name, from, to, dist }
 
+  const { state } = useLocation()
+
+  useEffect(() => { getAllPersons().then(r => setPersons(r.data)).catch(() => {}) }, [])
+
+  // Load Google Maps
   useEffect(() => {
-    getAllPersons().then(r => setPersons(r.data)).catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    if (!API_KEY || API_KEY === 'your_google_maps_api_key_here') {
-      setError('Google Maps API key not configured.'); return
+    if (!MAPS_KEY || MAPS_KEY === 'YOUR_GOOGLE_MAPS_API_KEY_HERE') {
+      setError('Add VITE_GOOGLE_MAPS_KEY in frontend/.env'); return
     }
     if (window.google) { initMap(); return }
     const script = document.createElement('script')
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${API_KEY}&language=en&region=IN`
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&language=en&region=IN`
     script.async = true
-    script.onload = () => initMap()
-    script.onerror = () => setError('Failed to load Google Maps.')
+    script.onload  = () => initMap()
+    script.onerror = () => setError('Google Maps failed to load')
     document.head.appendChild(script)
-  }, [API_KEY])
+  }, [])
 
   const initMap = () => {
-    if (!mapRef.current || !window.google) return
+    if (!mapRef.current || mapObj.current) return
     const map = new window.google.maps.Map(mapRef.current, {
-      center: { lat: 22.5, lng: 80.0 },
-      zoom: 5,
-      mapTypeControl: true,
-      fullscreenControl: true,
-      styles: [
-        { elementType: 'geometry', stylers: [{ color: '#0a1220' }] },
-        { elementType: 'labels.text.stroke', stylers: [{ color: '#04080f' }] },
-        { elementType: 'labels.text.fill', stylers: [{ color: '#7a9ab0' }] },
-        { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#162236' }] },
-        { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#050e1a' }] },
-        { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-        { featureType: 'administrative.country', elementType: 'geometry.stroke', stylers: [{ color: '#1e3350' }] },
+      center: { lat:22.5, lng:80 }, zoom:5,
+      mapTypeControl:true, fullscreenControl:true,
+      styles:[
+        { elementType:'geometry',           stylers:[{color:'#0d0d12'}] },
+        { elementType:'labels.text.stroke', stylers:[{color:'#0d0d12'}] },
+        { elementType:'labels.text.fill',   stylers:[{color:'#6c5dd3'}] },
+        { featureType:'road', elementType:'geometry', stylers:[{color:'#1a1a2e'}] },
+        { featureType:'water', elementType:'geometry', stylers:[{color:'#050e1a'}] },
+        { featureType:'poi', stylers:[{visibility:'off'}] },
+        { featureType:'administrative.country', elementType:'geometry.stroke', stylers:[{color:'#6c5dd330'}] },
       ]
     })
-    mapObjRef.current = map
-    setMapReady(true)
+    mapObj.current = map
+    infoWin.current = new window.google.maps.InfoWindow()
+    setReady(true)
   }
 
-  const placeMarker = (person, coords) => {
-    if (!mapObjRef.current || !window.google || markersRef.current[person.id]) return
-    const isFound = person.status === 'found'
-    const fillColor = isFound ? '#00ff9d' : '#ff6b35'
-    const position = new window.google.maps.LatLng(coords.lat, coords.lng)
+  // ── Draw route line from reported → detected location ──────────────────
+  const drawRoute = (fromLocation, toLocation, personName, map) => {
+    if (!map || !window.google) return
 
-    const marker = new window.google.maps.Marker({
-      position, map: mapObjRef.current, title: person.name,
-      animation: window.google.maps.Animation.DROP,
+    const from = getCoords(fromLocation)
+    const to   = getCoords(toLocation)
+    if (!from || !to) return
+
+    // Clear previous routes
+    routeLines.current.forEach(r => r.setMap(null))
+    routeLines.current = []
+
+    // Dashed animated route line
+    const lineSymbol = {
+      path: 'M 0,-1 0,1',
+      strokeOpacity: 1,
+      scale: 4,
+    }
+
+    const routeLine = new window.google.maps.Polyline({
+      path: [{ lat:from.lat, lng:from.lng }, { lat:to.lat, lng:to.lng }],
+      geodesic: true,
+      strokeColor: '#6c5dd3',
+      strokeOpacity: 0,
+      strokeWeight: 3,
+      icons: [{
+        icon: lineSymbol,
+        offset: '0',
+        repeat: '20px',
+      }],
+      map,
+    })
+    routeLines.current.push(routeLine)
+
+    // Solid background line (faint)
+    const bgLine = new window.google.maps.Polyline({
+      path: [{ lat:from.lat, lng:from.lng }, { lat:to.lat, lng:to.lng }],
+      geodesic: true,
+      strokeColor: '#6c5dd3',
+      strokeOpacity: 0.15,
+      strokeWeight: 6,
+      map,
+    })
+    routeLines.current.push(bgLine)
+
+    // START marker — red pin (reported/missing location)
+    const startMarker = new window.google.maps.Marker({
+      position: { lat:from.lat, lng:from.lng },
+      map,
+      title: `Reported: ${fromLocation}`,
       icon: {
         path: window.google.maps.SymbolPath.CIRCLE,
-        scale: 13, fillColor, fillOpacity: 1,
-        strokeColor: '#ffffff', strokeWeight: 2.5,
-      }
+        scale: 14, fillColor: '#ff4d4d', fillOpacity: 1,
+        strokeColor: '#fff', strokeWeight: 3,
+      },
+      zIndex: 10,
     })
-
-    const info = new window.google.maps.InfoWindow({
-      content: `
-        <div style="background:#0d1828;color:#c8e8f8;padding:16px;border-radius:12px;
-          font-family:'Rajdhani',sans-serif;min-width:230px;border:1px solid #1e3350;">
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-            <div style="width:10px;height:10px;border-radius:50%;background:${fillColor};flex-shrink:0;box-shadow:0 0 8px ${fillColor};"></div>
-            <strong style="font-size:17px;">${person.name}</strong>
+    startMarker.bindPopup = () => {}
+    startMarker.addListener('click', () => {
+      infoWin.current.setContent(`
+        <div style="background:#1a1a2e;color:#fff;padding:14px;border-radius:12px;font-family:Inter,sans-serif;border:1px solid rgba(255,77,77,0.3);min-width:180px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <div style="width:10px;height:10px;border-radius:50%;background:#ff4d4d;flex-shrink:0"></div>
+            <b style="font-size:13px">START — Reported Location</b>
           </div>
-          <div style="color:#5a7a90;font-size:12px;margin-bottom:4px;">👤 Age ${person.age} · ${person.gender || ''}</div>
-          <div style="font-size:13px;margin-bottom:4px;">📍 ${person.last_seen_location}</div>
-          <div style="font-size:12px;margin-bottom:4px;color:#5a7a90;">📅 ${person.last_seen_date}</div>
-          ${person.contact_phone ? `<div style="font-size:12px;margin-bottom:10px;color:#5a7a90;">📞 ${person.contact_phone}</div>` : '<div style="margin-bottom:10px"></div>'}
-          <div style="display:inline-block;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;
-            background:${isFound ? 'rgba(0,255,157,0.15)' : 'rgba(255,107,53,0.15)'};
-            color:${isFound ? '#00ff9d' : '#ff6b35'};
-            border:1px solid ${isFound ? 'rgba(0,255,157,0.4)' : 'rgba(255,107,53,0.4)'};">
-            ${person.status.toUpperCase()}
+          <p style="margin:0;color:#a0a0ab;font-size:12px">📋 ${fromLocation}</p>
+          <p style="margin:6px 0 0;color:#ff4d4d;font-size:11px;font-weight:700">Missing from here</p>
+        </div>`)
+      infoWin.current.open(map, startMarker)
+    })
+    routeLines.current.push(startMarker)
+
+    // END marker — green pin (detected location)
+    const endMarker = new window.google.maps.Marker({
+      position: { lat:to.lat, lng:to.lng },
+      map,
+      title: `Detected: ${toLocation}`,
+      icon: {
+        path: window.google.maps.SymbolPath.CIRCLE,
+        scale: 16, fillColor: '#22c55e', fillOpacity: 1,
+        strokeColor: '#fff', strokeWeight: 3,
+      },
+      animation: window.google.maps.Animation.BOUNCE,
+      zIndex: 20,
+    })
+    endMarker.addListener('click', () => {
+      infoWin.current.setContent(`
+        <div style="background:#1a1a2e;color:#fff;padding:14px;border-radius:12px;font-family:Inter,sans-serif;border:1px solid rgba(34,197,94,0.3);min-width:180px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <div style="width:10px;height:10px;border-radius:50%;background:#22c55e;flex-shrink:0"></div>
+            <b style="font-size:13px">END — Detected Here!</b>
           </div>
-        </div>`
+          <p style="margin:0;color:#a0a0ab;font-size:12px">📍 ${toLocation}</p>
+          <p style="margin:6px 0 0;color:#22c55e;font-size:11px;font-weight:700">Person found at this location</p>
+        </div>`)
+      infoWin.current.open(map, endMarker)
     })
+    // Stop bounce after 3 seconds
+    setTimeout(() => endMarker.setAnimation(null), 3000)
+    routeLines.current.push(endMarker)
 
-    marker.addListener('click', () => {
-      Object.values(markersRef.current).forEach(m => m.info.close())
-      info.open(mapObjRef.current, marker)
-      setSelected(person)
-    })
+    // Calculate approximate distance
+    const R = 6371
+    const dLat = (to.lat - from.lat) * Math.PI/180
+    const dLng = (to.lng - from.lng) * Math.PI/180
+    const a = Math.sin(dLat/2)**2 + Math.cos(from.lat*Math.PI/180)*Math.cos(to.lat*Math.PI/180)*Math.sin(dLng/2)**2
+    const dist = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)))
 
-    markersRef.current[person.id] = { marker, info, position }
+    setActiveRoute({ name:personName, from:fromLocation, to:toLocation, dist })
+
+    // Fit map to show both points
+    const bounds = new window.google.maps.LatLngBounds()
+    bounds.extend({ lat:from.lat, lng:from.lng })
+    bounds.extend({ lat:to.lat, lng:to.lng })
+    map.fitBounds(bounds, 80)
   }
 
-  // Pin all persons when ready
+  // Handle route state from LiveScan/Cases
   useEffect(() => {
-    if (!mapReady || !mapObjRef.current || !window.google) return
-    const toShow = persons.filter(p => filter === 'all' || p.status === filter)
-    // Remove hidden
-    Object.keys(markersRef.current).forEach(id => {
-      if (!toShow.find(p => p.id === id)) {
-        markersRef.current[id].marker.setMap(null)
-        delete markersRef.current[id]
+    if (!ready || !mapObj.current) return
+    // From navigation state (LiveScan/Cases)
+    if (state?.from) {
+      const to = state.to || state.detectedAt || ''
+      if (to && to !== state.from) drawRoute(state.from, to, state.name || 'Person', mapObj.current)
+    }
+  }, [ready, state])
+
+  // Auto-draw routes for found persons with different detected location
+  useEffect(() => {
+    if (!ready || !mapObj.current || !persons.length) return
+    const foundWithRoute = persons.filter(p =>
+      p.status === 'found' &&
+      p.detected_location &&
+      p.detected_location !== p.last_seen_location &&
+      getCoords(p.last_seen_location) &&
+      getCoords(p.detected_location)
+    )
+    // Draw route for most recently found person automatically
+    if (foundWithRoute.length > 0 && !activeRoute && !state?.from) {
+      const latest = foundWithRoute[foundWithRoute.length - 1]
+      drawRoute(latest.last_seen_location, latest.detected_location, latest.name, mapObj.current)
+    }
+  }, [ready, persons])
+
+  // Place markers
+  useEffect(() => {
+    if (!ready || !mapObj.current) return
+    const map = mapObj.current
+    const toShow = persons.filter(p => filter==='all' || p.status===filter)
+    const cityIdx = {}
+
+    // Hide ALL markers when route is active
+    if (activeRoute) {
+      Object.values(markers.current).forEach(m => m.setMap(null))
+      return
+    }
+
+    Object.keys(markers.current).forEach(id => {
+      if (!toShow.find(p=>String(p.id)===id)) {
+        markers.current[id].setMap(null); delete markers.current[id]
+      } else {
+        // Re-show markers when route is cleared
+        markers.current[id].setMap(map)
       }
     })
-    // Add new
-    toShow.forEach(person => {
-      if (markersRef.current[person.id]) return
-      const coords = getCoords(person.last_seen_location)
-      if (coords) placeMarker(person, coords)
+
+    toShow.forEach((p, idx) => {
+      if (markers.current[String(p.id)]) return
+      const base = getCoords(p.last_seen_location)
+      if (!base) return
+      const key = `${base.lat},${base.lng}`
+      const ci  = cityIdx[key]||0; cityIdx[key]=ci+1
+      const c   = ci===0?base:jitter(base,ci)
+      const miss= p.status==='missing'
+      const col = miss?'#ff4d4d':'#22c55e'
+
+      const marker = new window.google.maps.Marker({
+        position: { lat:c.lat, lng:c.lng },
+        map,
+        title: p.name,
+        animation: window.google.maps.Animation.DROP,
+        icon: {
+          path: window.google.maps.SymbolPath.CIRCLE,
+          scale:14, fillColor:col, fillOpacity:1,
+          strokeColor:'#fff', strokeWeight:2.5,
+        }
+      })
+
+      marker.addListener('click', () => {
+        infoWin.current.setContent(`
+          <div style="background:#1a1a2e;color:#fff;padding:16px;border-radius:14px;min-width:220px;font-family:Inter,sans-serif;border:1px solid rgba(108,93,211,0.3)">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+              <div style="width:10px;height:10px;border-radius:50%;background:${col};box-shadow:0 0 8px ${col}"></div>
+              <strong style="font-size:16px">${p.name}</strong>
+            </div>
+            <div style="font-size:12px;color:#a0a0ab;margin-bottom:4px">Age ${p.age} · ${p.gender||''}</div>
+            <div style="font-size:13px;margin-bottom:4px">📍 ${p.last_seen_location}</div>
+            <div style="font-size:12px;color:#a0a0ab;margin-bottom:10px">📅 ${p.last_seen_date||''}</div>
+            <span style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;
+              background:${miss?'rgba(255,77,77,0.15)':'rgba(34,197,94,0.15)'};
+              color:${col};border:1px solid ${col}44">
+              ${p.status.toUpperCase()}
+            </span>
+          </div>`)
+        infoWin.current.open(map, marker)
+        setSelected(p)
+      })
+      markers.current[String(p.id)] = marker
     })
-  }, [mapReady, persons, filter])
+  }, [ready, persons, filter])
 
-  // Click person → zoom + bounce
-  const focusPerson = (person) => {
-    setSelected(person)
-    const coords = getCoords(person.last_seen_location)
-    if (!coords || !mapObjRef.current || !window.google) return
-
-    // Place marker if not yet placed
-    if (!markersRef.current[person.id]) placeMarker(person, coords)
-
+  const focusPerson = (p) => {
+    setSelected(p)
+    const c = getCoords(p.last_seen_location)
+    if (!c || !mapObj.current) return
+    mapObj.current.panTo({ lat:c.lat, lng:c.lng })
+    mapObj.current.setZoom(12)
     setTimeout(() => {
-      const entry = markersRef.current[person.id]
-      if (!entry) return
-      Object.values(markersRef.current).forEach(m => m.info.close())
-      mapObjRef.current.panTo(entry.position)
-      mapObjRef.current.setZoom(13)
-      entry.info.open(mapObjRef.current, entry.marker)
-      entry.marker.setAnimation(window.google.maps.Animation.BOUNCE)
-      setTimeout(() => entry.marker.setAnimation(null), 2500)
-    }, 100)
+      const m = markers.current[String(p.id)]
+      if (m) { infoWin.current.close(); infoWin.current.open(mapObj.current, m) }
+    }, 400)
   }
 
-  const filteredPersons = persons
-    .filter(p => filter === 'all' || p.status === filter)
-    .filter(p =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.last_seen_location.toLowerCase().includes(search.toLowerCase())
-    )
+  const clearRoute = () => {
+    routeLines.current.forEach(r => r.setMap(null))
+    routeLines.current = []
+    setActiveRoute(null)
+    // Re-show all markers after clearing route
+    if (mapObj.current) {
+      Object.values(markers.current).forEach(m => m.setMap(mapObj.current))
+    }
+  }
 
-  const hasCoordsFor = (p) => !!getCoords(p.last_seen_location)
+  const filtered = persons
+    .filter(p => filter==='all' || p.status===filter)
+    .filter(p => p.name.toLowerCase().includes(search.toLowerCase()) ||
+      (p.last_seen_location||'').toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <div style={{ height: 'calc(100vh - 40px)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ height:'calc(100vh - 130px)', display:'flex', flexDirection:'column' }}>
       {/* Header */}
-      <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14, flexWrap:'wrap', gap:10 }}>
         <div>
-          <h1 style={{ fontFamily: 'var(--title)', fontSize: 24, fontWeight: 900, color: 'var(--cyan)', letterSpacing: 3, marginBottom: 2 }}>MAP VIEW</h1>
-          <p style={{ fontFamily: 'var(--mono)', color: 'var(--muted2)', fontSize: 11 }}>// Click a person → map zooms to their location</p>
+          <h1 style={{ fontSize:22, fontWeight:800, marginBottom:2 }}>Map View</h1>
+          <p style={{ fontSize:12, color:'#63636e' }}>Click person → zoom to location · Found persons show route line</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {['all','missing','found'].map(f => (
-            <button key={f} onClick={() => setFilter(f)} style={{
-              padding: '7px 14px', borderRadius: 8, border: '1px solid',
-              borderColor: filter === f ? 'var(--cyan)' : 'var(--border2)',
-              background: filter === f ? 'rgba(0,212,255,0.1)' : 'var(--surface)',
-              color: filter === f ? 'var(--cyan)' : 'var(--muted2)',
-              fontFamily: 'var(--mono)', fontSize: 11, cursor: 'pointer',
-              letterSpacing: 1, textTransform: 'uppercase', transition: 'all 0.2s',
-            }}>
-              {f} ({f === 'all' ? persons.length : persons.filter(p => p.status === f).length})
+        <div style={{ display:'flex', gap:8 }}>
+          {['all','missing','found'].map(f=>(
+            <button key={f} onClick={()=>setFilter(f)} style={{ padding:'6px 16px', borderRadius:20, border:'none', cursor:'pointer', fontWeight:700, fontSize:12, textTransform:'uppercase', letterSpacing:1, transition:'all .15s', background:filter===f?'#6c5dd3':'rgba(255,255,255,0.05)', color:filter===f?'#fff':'#a0a0ab' }}>
+              {f} ({f==='all'?persons.length:persons.filter(p=>p.status===f).length})
             </button>
           ))}
         </div>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 0 }}>
-        {/* Sidebar */}
-        <div style={{ width: 260, flexShrink: 0, display: 'flex', flexDirection: 'column', background: 'var(--card)', border: '1px solid var(--border2)', borderRadius: 12, overflow: 'hidden' }}>
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
-            <input
-              style={{ width: '100%', background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 7, padding: '8px 11px', color: 'var(--text)', fontFamily: 'var(--mono)', fontSize: 12, outline: 'none' }}
-              placeholder="🔍 Search name or city..."
-              value={search} onChange={e => setSearch(e.target.value)}
-            />
+      {/* Active Route Banner */}
+      {activeRoute && (
+        <div style={{ background:'rgba(108,93,211,0.1)', border:'1px solid rgba(108,93,211,0.3)', borderRadius:12, padding:'10px 16px', marginBottom:12, display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+          <div style={{ flex:1 }}>
+            <span style={{ fontSize:13, fontWeight:700, color:'#6c5dd3' }}>🗺️ Route: {activeRoute.name}</span>
+            <div style={{ fontSize:12, color:'#a0a0ab', marginTop:2, display:'flex', gap:12, flexWrap:'wrap' }}>
+              <span style={{ color:'#ff4d4d' }}>🔴 Start: {activeRoute.from}</span>
+              <span style={{ color:'#a0a0ab' }}>→</span>
+              <span style={{ color:'#22c55e' }}>🟢 End: {activeRoute.to}</span>
+              <span style={{ color:'#ffcf52' }}>📏 ~{activeRoute.dist} km</span>
+            </div>
           </div>
+          <button onClick={clearRoute} style={{ padding:'5px 12px', borderRadius:8, border:'1px solid rgba(255,255,255,0.1)', background:'rgba(255,77,77,0.1)', color:'#ff4d4d', fontSize:12, cursor:'pointer', fontWeight:600 }}>
+            ✕ Clear Route
+          </button>
+        </div>
+      )}
 
-          <div style={{ flex: 1, overflowY: 'auto' }}>
-            {filteredPersons.length === 0 ? (
-              <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted2)', fontFamily: 'var(--mono)', fontSize: 12 }}>No records found</div>
-            ) : filteredPersons.map(p => {
-              const hasCoords = hasCoordsFor(p)
+      <div style={{ flex:1, display:'flex', gap:14, minHeight:0 }}>
+        {/* Sidebar */}
+        <div style={{ width:240, flexShrink:0, display:'flex', flexDirection:'column', background:'#111118', border:'1px solid rgba(255,255,255,0.05)', borderRadius:16, overflow:'hidden' }}>
+          <div style={{ padding:'10px 12px', borderBottom:'1px solid rgba(255,255,255,0.05)' }}>
+            <input style={{ width:'100%', background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.08)', borderRadius:10, padding:'7px 10px', color:'#fff', fontSize:12, outline:'none', boxSizing:'border-box' }}
+              placeholder="🔍 Search..." value={search} onChange={e=>setSearch(e.target.value)}/>
+          </div>
+          <div style={{ flex:1, overflowY:'auto' }}>
+            {filtered.map(p => {
+              const has = !!getCoords(p.last_seen_location)
+              const col = p.status==='missing'?'#ff4d4d':'#22c55e'
+              const isFound = p.status === 'found'
               return (
-                <div key={p.id} onClick={() => hasCoords && focusPerson(p)} style={{
-                  padding: '11px 12px', borderBottom: '1px solid var(--border)',
-                  cursor: hasCoords ? 'pointer' : 'default',
-                  background: selected?.id === p.id ? 'rgba(0,212,255,0.1)' : 'transparent',
-                  borderLeft: `3px solid ${selected?.id === p.id ? 'var(--cyan)' : 'transparent'}`,
-                  transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 10,
-                  opacity: hasCoords ? 1 : 0.6,
-                }}>
-                  <img
-                    src={`${API_URL}/${p.photo_path}`} alt={p.name}
-                    style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: `2px solid ${p.status === 'missing' ? 'var(--orange)' : 'var(--green)'}` }}
-                    onError={e => { e.target.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="%230d1828"/><text x="50%" y="55%" text-anchor="middle" font-size="40">👤</text></svg>' }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: selected?.id === p.id ? 'var(--cyan)' : 'var(--text)' }}>{p.name}</div>
-                    <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--muted2)', marginTop: 2 }}>📍 {p.last_seen_location}</div>
-                    <div style={{ fontFamily: 'var(--mono)', fontSize: 10, marginTop: 1, color: hasCoords ? 'var(--green)' : 'var(--orange)' }}>
-                      {hasCoords ? '✅ Pinned on map' : '⚠️ Location not recognized'}
-                    </div>
+                <div key={p.id} style={{ padding:'10px 12px', borderBottom:'1px solid rgba(255,255,255,0.04)', cursor:has?'pointer':'default', opacity:has?1:0.4, background:selected?.id===p.id?'rgba(108,93,211,0.12)':'transparent', borderLeft:`3px solid ${selected?.id===p.id?'#6c5dd3':'transparent'}`, display:'flex', alignItems:'center', gap:10 }}>
+                  <img src={`${API_URL}/${p.photo_path}`} alt={p.name} style={{ width:38, height:38, borderRadius:8, objectFit:'cover', flexShrink:0, border:`2px solid ${col}` }} onError={e=>e.target.style.display='none'}/>
+                  <div style={{ flex:1, minWidth:0 }} onClick={()=>has&&focusPerson(p)}>
+                    <div style={{ fontWeight:700, fontSize:13, color:selected?.id===p.id?'#6c5dd3':'#fff', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{p.name}</div>
+                    <div style={{ fontSize:11, color:'#63636e', marginTop:2 }}>📍 {p.last_seen_location}</div>
+                    {p.detected_location && p.detected_location !== p.last_seen_location && (
+                      <div style={{ fontSize:10, color:'#22c55e', marginTop:1 }}>🟢 Found: {p.detected_location}</div>
+                    )}
+                    <div style={{ fontSize:10, color:has?col:'#ff4d4d', marginTop:1 }}>{has?'✅ On map':'⚠️ Not found'}</div>
                   </div>
-                  <div style={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, background: p.status === 'missing' ? 'var(--orange)' : 'var(--green)', boxShadow: `0 0 7px ${p.status === 'missing' ? 'var(--orange)' : 'var(--green)'}` }} />
+                  {/* Show route button when detected_location is different from reported */}
+                  {has && p.detected_location && p.detected_location !== p.last_seen_location && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (mapObj.current) drawRoute(p.last_seen_location, p.detected_location, p.name, mapObj.current)
+                      }}
+                      title={`Route: ${p.last_seen_location} → ${p.detected_location}`}
+                      style={{ padding:'4px 8px', borderRadius:6, border:'none', background:'rgba(108,93,211,0.2)', color:'#6c5dd3', fontSize:10, cursor:'pointer', fontWeight:700, flexShrink:0, whiteSpace:'nowrap' }}>
+                      🗺️ Route
+                    </button>
+                  )}
+                  <div style={{ width:8, height:8, borderRadius:'50%', background:col, flexShrink:0 }}/>
                 </div>
               )
             })}
           </div>
-
-          {selected && (
-            <div style={{ padding: 14, borderTop: '1px solid var(--border2)', background: 'var(--surface)' }}>
-              <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--cyan)', letterSpacing: 2, marginBottom: 8 }}>// SELECTED PERSON</div>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <img src={`${API_URL}/${selected.photo_path}`} alt={selected.name}
-                  style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', border: `2px solid ${selected.status === 'missing' ? 'var(--orange)' : 'var(--green)'}` }}
-                  onError={e => { e.target.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="%230d1828"/><text x="50%" y="55%" text-anchor="middle" font-size="40">👤</text></svg>' }}
-                />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 2 }}>{selected.name}</div>
-                  <div style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted2)' }}>Age {selected.age} · {selected.gender}</div>
-                  <div style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted2)' }}>📍 {selected.last_seen_location}</div>
-                  <div style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted2)' }}>📞 {selected.contact_phone}</div>
-                </div>
-              </div>
-              <div style={{ display: 'inline-block', marginTop: 10, padding: '3px 12px', borderRadius: 20, fontSize: 11, fontWeight: 700, fontFamily: 'var(--mono)', background: selected.status === 'missing' ? 'rgba(255,107,53,0.15)' : 'rgba(0,255,157,0.1)', color: selected.status === 'missing' ? 'var(--orange)' : 'var(--green)', border: `1px solid ${selected.status === 'missing' ? 'rgba(255,107,53,0.3)' : 'rgba(0,255,157,0.2)'}` }}>
-                {selected.status.toUpperCase()}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Map */}
-        <div style={{ flex: 1, position: 'relative', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border2)' }}>
+        <div style={{ flex:1, borderRadius:16, overflow:'hidden', border:'1px solid rgba(255,255,255,0.05)', position:'relative' }}>
           {error ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', background: 'var(--card)', flexDirection: 'column', gap: 12 }}>
-              <div style={{ fontSize: 40 }}>🗺️</div>
-              <div style={{ fontFamily: 'var(--mono)', color: 'var(--orange)', fontSize: 13 }}>{error}</div>
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', background:'#111118', flexDirection:'column', gap:16, padding:32, textAlign:'center' }}>
+              <div style={{ fontSize:48 }}>🗺️</div>
+              <div style={{ color:'#ff4d4d', fontSize:13, fontFamily:'IBM Plex Mono,monospace' }}>{error}</div>
+              <div style={{ color:'#a0a0ab', fontSize:12 }}>
+                1. Go to <a href="https://console.cloud.google.com" target="_blank" style={{ color:'#6c5dd3' }}>Google Cloud Console</a><br/>
+                2. Enable Maps JavaScript API<br/>
+                3. Create API Key → add to frontend/.env
+              </div>
             </div>
           ) : (
             <>
-              <div ref={mapRef} style={{ width: '100%', height: '100%' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--muted2)', fontFamily: 'var(--mono)' }}>Loading map...</div>
-              </div>
-              <div style={{ position: 'absolute', bottom: 20, left: 16, background: 'rgba(7,13,24,0.93)', border: '1px solid var(--border2)', borderRadius: 10, padding: '12px 16px', fontFamily: 'var(--mono)', fontSize: 12, backdropFilter: 'blur(10px)' }}>
-                <div style={{ color: 'var(--cyan)', letterSpacing: 2, marginBottom: 10, fontSize: 10 }}>// LEGEND</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 7 }}>
-                  <div style={{ width: 13, height: 13, borderRadius: '50%', background: '#ff6b35', border: '2px solid white', boxShadow: '0 0 6px #ff6b35' }} />
-                  <span>Missing</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 13, height: 13, borderRadius: '50%', background: '#00ff9d', border: '2px solid white', boxShadow: '0 0 6px #00ff9d' }} />
-                  <span>Found</span>
-                </div>
-              </div>
-              {!selected && (
-                <div style={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', background: 'rgba(7,13,24,0.9)', border: '1px solid var(--border2)', borderRadius: 8, padding: '8px 16px', fontFamily: 'var(--mono)', fontSize: 12, color: 'var(--cyan)', backdropFilter: 'blur(6px)', whiteSpace: 'nowrap' }}>
-                  👈 Click a person from the sidebar
+              <div ref={mapRef} style={{ width:'100%', height:'100%' }}/>
+
+              {/* Route Legend */}
+              {activeRoute && (
+                <div style={{ position:'absolute', top:16, left:'50%', transform:'translateX(-50%)', zIndex:1000, background:'rgba(17,17,24,0.95)', border:'1px solid rgba(108,93,211,0.3)', borderRadius:12, padding:'10px 18px', display:'flex', alignItems:'center', gap:12, backdropFilter:'blur(10px)', whiteSpace:'nowrap' }}>
+                  <span style={{ fontSize:11, color:'#ff4d4d', fontWeight:700 }}>🔴 {activeRoute.from}</span>
+                  <div style={{ width:40, height:2, background:'linear-gradient(90deg,#ff4d4d,#6c5dd3,#22c55e)', borderRadius:2 }}/>
+                  <span style={{ fontSize:11, color:'#22c55e', fontWeight:700 }}>🟢 {activeRoute.to}</span>
+                  <span style={{ fontSize:11, color:'#ffcf52' }}>~{activeRoute.dist}km</span>
                 </div>
               )}
+
+              {!ready && !error && (
+                <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', background:'#0d0d12', color:'#63636e', fontSize:13 }}>
+                  Loading Google Maps...
+                </div>
+              )}
+
+              {/* Legend */}
+              <div style={{ position:'absolute', bottom:20, left:12, zIndex:1000, background:'rgba(17,17,24,0.95)', border:'1px solid rgba(108,93,211,0.2)', borderRadius:12, padding:'10px 14px', fontSize:12, backdropFilter:'blur(10px)' }}>
+                <div style={{ fontWeight:700, color:'#6c5dd3', marginBottom:8, fontSize:11, letterSpacing:1 }}>LEGEND</div>
+                {[['#ff4d4d','🔴 Missing (Start)'],['#22c55e','🟢 Found (End)'],['#6c5dd3','— Route Line']].map(([c,l])=>(
+                  <div key={l} style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
+                    {l.includes('Route') ? (
+                      <div style={{ width:20, height:2, background:c, borderRadius:2 }}/>
+                    ) : (
+                      <div style={{ width:10, height:10, borderRadius:'50%', background:c, border:'2px solid #fff' }}/>
+                    )}
+                    <span style={{ color:'#a0a0ab', fontSize:11 }}>{l}</span>
+                  </div>
+                ))}
+              </div>
             </>
           )}
         </div>

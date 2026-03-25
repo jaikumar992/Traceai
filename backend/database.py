@@ -1,29 +1,13 @@
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
-import os
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./traceai.db")
+DATABASE_URL = "sqlite:///./antigravity.db"
 
-# For PostgreSQL on production, set DATABASE_URL env var like:
-# postgresql://user:password@localhost/traceai
-
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
-)
-
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
 def init_db():
-    from models import MissingPerson, ScanResult  # noqa
+    from models import MissingPerson, ScanResult
     Base.metadata.create_all(bind=engine)
-    print("✅ Database initialized")
