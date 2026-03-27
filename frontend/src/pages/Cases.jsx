@@ -5,7 +5,7 @@ import { getAllPersons, updateStatus } from '../utils/api'
 import toast from 'react-hot-toast'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-const APP_URL = window.location.origin
+const APP_URL = import.meta.env.VITE_APP_URL || window.location.origin
 
 // QR Modal Component
 function QRModal({ person, onClose }) {

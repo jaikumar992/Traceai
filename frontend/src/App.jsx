@@ -7,7 +7,8 @@ import Scan     from './pages/Scan'
 import LiveScan from './pages/LiveScan'
 import Cases    from './pages/Cases'
 import MapView     from './pages/MapView'
-import BulkImport  from './pages/BulkImport'
+import BulkImport   from './pages/BulkImport'
+import CaseDetail   from './pages/CaseDetail'
 
 export default function App() {
   return (
@@ -18,6 +19,7 @@ export default function App() {
           fontFamily:'Inter,sans-serif', borderRadius:'12px' }
       }} />
       <Routes>
+        <Route path="/case/:id" element={<CaseDetail />}/>
         <Route path="/" element={<Layout />}>
           <Route index           element={<Home />}     />
           <Route path="report"   element={<Report />}   />
@@ -26,6 +28,7 @@ export default function App() {
           <Route path="cases"    element={<Cases />}    />
           <Route path="map"      element={<MapView />}  />
           <Route path="bulk"     element={<BulkImport />} />
+          <Route path="case/:id" element={<CaseDetail />} />
         </Route>
       </Routes>
     </>
